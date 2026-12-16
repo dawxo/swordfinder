@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.cloudflare/
+.dev.vars*
+*.tsbuildinfo
+.DS_Store
+AGENTS.md
+PLAN.md
