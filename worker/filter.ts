@@ -8,6 +8,20 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function buildExcludedInputWords(trimmedQuery: string): Set<string> {
+  const normalizedQuery = trimmedQuery.toLowerCase();
+  const excludedWords = new Set<string>([normalizedQuery]);
+
+  for (const rawToken of normalizedQuery.split(/\s+/)) {
+    const cleanedToken = rawToken.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
+    if (cleanedToken.length > 0) {
+      excludedWords.add(cleanedToken);
+    }
+  }
+
+  return excludedWords;
+}
+
 export function filterWordsResponse(
   rawPayload: unknown,
   trimmedQuery: string,
@@ -20,7 +34,7 @@ export function filterWordsResponse(
     return null;
   }
 
-  const normalizedQuery = trimmedQuery.toLowerCase();
+  const excludedWords = buildExcludedInputWords(trimmedQuery);
   const seenWords = new Set<string>();
   const filteredCategories: WordCategory[] = [];
 
@@ -47,7 +61,7 @@ export function filterWordsResponse(
       }
 
       const normalizedWord = trimmedWord.toLowerCase();
-      if (normalizedWord === normalizedQuery || seenWords.has(normalizedWord)) {
+      if (excludedWords.has(normalizedWord) || seenWords.has(normalizedWord)) {
         continue;
       }
 
