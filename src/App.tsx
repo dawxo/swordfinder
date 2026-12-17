@@ -1,17 +1,33 @@
 import { type SubmitEvent, useState } from "react";
 import type {
   ApiErrorResponse,
-  EchoResponse,
+  WordCategory,
   WordsRequest,
+  WordsResponse,
 } from "../shared/contract";
 import "./App.css";
 
-function isEchoResponse(candidate: unknown): candidate is EchoResponse {
+function isWordCategory(candidate: unknown): candidate is WordCategory {
   return (
     typeof candidate === "object" &&
     candidate !== null &&
-    "echo" in candidate &&
-    typeof candidate.echo === "string"
+    "tone" in candidate &&
+    typeof candidate.tone === "string" &&
+    "words" in candidate &&
+    Array.isArray(candidate.words) &&
+    candidate.words.every((word) => typeof word === "string")
+  );
+}
+
+function isWordsResponse(candidate: unknown): candidate is WordsResponse {
+  return (
+    typeof candidate === "object" &&
+    candidate !== null &&
+    "note" in candidate &&
+    typeof candidate.note === "string" &&
+    "categories" in candidate &&
+    Array.isArray(candidate.categories) &&
+    candidate.categories.every(isWordCategory)
   );
 }
 
@@ -26,7 +42,9 @@ function isApiErrorResponse(candidate: unknown): candidate is ApiErrorResponse {
 
 export default function App() {
   const [query, setQuery] = useState("");
-  const [echoedQuery, setEchoedQuery] = useState<string | null>(null);
+  const [wordsResponse, setWordsResponse] = useState<WordsResponse | null>(
+    null,
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -38,7 +56,7 @@ export default function App() {
 
     const trimmedQuery = query.trim();
     if (!trimmedQuery) {
-      setEchoedQuery(null);
+      setWordsResponse(null);
       setErrorMessage("Enter a word or phrase");
       return;
     }
@@ -57,23 +75,23 @@ export default function App() {
       const responseBody: unknown = await response.json().catch(() => null);
 
       if (!response.ok) {
-        setEchoedQuery(null);
+        setWordsResponse(null);
         setErrorMessage(
           isApiErrorResponse(responseBody)
-            ? responseBody.error
+            ? `${response.status}: ${responseBody.error}`
             : `Request failed (${response.status})`,
         );
         return;
       }
 
-      if (isEchoResponse(responseBody)) {
-        setEchoedQuery(responseBody.echo);
+      if (isWordsResponse(responseBody)) {
+        setWordsResponse(responseBody);
       } else {
-        setEchoedQuery(null);
+        setWordsResponse(null);
         setErrorMessage("Unexpected response");
       }
     } catch {
-      setEchoedQuery(null);
+      setWordsResponse(null);
       setErrorMessage("Network error");
     } finally {
       setIsLoading(false);
@@ -106,8 +124,8 @@ export default function App() {
           {errorMessage}
         </p>
       )}
-      {echoedQuery !== null && (
-        <p className="status result">Echoed: {echoedQuery}</p>
+      {wordsResponse !== null && (
+        <pre className="raw-json">{JSON.stringify(wordsResponse, null, 2)}</pre>
       )}
     </main>
   );

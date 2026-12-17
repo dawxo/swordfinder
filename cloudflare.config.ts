@@ -15,6 +15,14 @@ export default defineConfig({
     env: {
       GEMINI_MODEL: bindings.text("gemini-3.5-flash-lite"),
       GEMINI_THINKING_LEVEL: bindings.text("minimal"),
+      GEMINI_API_KEY: bindings.secret(),
+      WORDS_RATE_LIMITER: bindings.rateLimit({
+        namespace: "1001",
+        simple: {
+          limit: 20,
+          period: 60,
+        },
+      }),
     },
   },
 });

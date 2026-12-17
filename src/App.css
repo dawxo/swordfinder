@@ -89,10 +89,21 @@ body {
   font-size: 0.9375rem;
 }
 
-.result {
-  color: var(--fg);
-}
-
 .error {
   color: var(--error);
+}
+
+.raw-json {
+  margin: 1rem 0 0;
+  padding: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
