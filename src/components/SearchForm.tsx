@@ -76,11 +76,14 @@ export default function SearchForm({
         onBlur={handleInputBlur}
         onMouseUp={handleInputMouseUp}
         placeholder="word or short phrase"
+        enterKeyHint="search"
         autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
         spellCheck={false}
       />
       <button className="submit-button" type="submit">
-        Go
+        go
       </button>
     </form>
   );
