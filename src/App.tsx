@@ -1,132 +1,200 @@
-import { type SubmitEvent, useState } from "react";
-import type {
-  ApiErrorResponse,
-  WordCategory,
-  WordsRequest,
-  WordsResponse,
-} from "../shared/contract";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MAX_QUERY_LENGTH, type WordsResponse } from "../shared/contract";
 import "./App.css";
+import { fetchWords } from "./api";
+import SearchForm from "./components/SearchForm";
+import WordResults from "./components/WordResults";
 
-function isWordCategory(candidate: unknown): candidate is WordCategory {
-  return (
-    typeof candidate === "object" &&
-    candidate !== null &&
-    "tone" in candidate &&
-    typeof candidate.tone === "string" &&
-    "words" in candidate &&
-    Array.isArray(candidate.words) &&
-    candidate.words.every((word) => typeof word === "string")
-  );
+function readInitialUrlQuery(): string {
+  const rawParam = new URLSearchParams(window.location.search).get("q");
+  return rawParam ? rawParam.trim() : "";
 }
 
-function isWordsResponse(candidate: unknown): candidate is WordsResponse {
-  return (
-    typeof candidate === "object" &&
-    candidate !== null &&
-    "note" in candidate &&
-    typeof candidate.note === "string" &&
-    "categories" in candidate &&
-    Array.isArray(candidate.categories) &&
-    candidate.categories.every(isWordCategory)
-  );
-}
-
-function isApiErrorResponse(candidate: unknown): candidate is ApiErrorResponse {
-  return (
-    typeof candidate === "object" &&
-    candidate !== null &&
-    "error" in candidate &&
-    typeof candidate.error === "string"
-  );
+function syncUrlQuery(trimmedQuery: string | null): void {
+  const currentUrl = new URL(window.location.href);
+  if (trimmedQuery) {
+    currentUrl.searchParams.set("q", trimmedQuery);
+  } else {
+    currentUrl.searchParams.delete("q");
+  }
+  const nextRelativeUrl = `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`;
+  const currentRelativeUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (nextRelativeUrl !== currentRelativeUrl) {
+    window.history.replaceState(null, "", nextRelativeUrl);
+  }
 }
 
 export default function App() {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(readInitialUrlQuery);
   const [wordsResponse, setWordsResponse] = useState<WordsResponse | null>(
     null,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (isLoading) {
-      return;
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const activeControllerRef = useRef<AbortController | null>(null);
+  const inFlightQueryRef = useRef<string | null>(null);
+  const hasResettableState =
+    query.length > 0 ||
+    wordsResponse !== null ||
+    errorMessage !== null ||
+    isLoading;
+  const hasResettableStateRef = useRef(hasResettableState);
+
+  useEffect(() => {
+    hasResettableStateRef.current = hasResettableState;
+  }, [hasResettableState]);
+
+  const abortActiveRequest = useCallback(() => {
+    if (activeControllerRef.current !== null) {
+      activeControllerRef.current.abort();
+      activeControllerRef.current = null;
     }
+    inFlightQueryRef.current = null;
+  }, []);
 
-    const trimmedQuery = query.trim();
-    if (!trimmedQuery) {
-      setWordsResponse(null);
-      setErrorMessage("Enter a word or phrase");
-      return;
-    }
+  const runSearch = useCallback(
+    async (rawQuery: string, options?: { allowSessionReload?: boolean }) => {
+      const trimmedQuery = rawQuery.trim();
+      const allowSessionReload = options?.allowSessionReload ?? true;
 
-    setIsLoading(true);
-    setErrorMessage(null);
-
-    try {
-      const requestBody: WordsRequest = { query: trimmedQuery };
-      const response = await fetch("/api/words", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-      });
-
-      const responseBody: unknown = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        setWordsResponse(null);
-        setErrorMessage(
-          isApiErrorResponse(responseBody)
-            ? `${response.status}: ${responseBody.error}`
-            : `Request failed (${response.status})`,
-        );
+      // Ignore repeated submits (e.g. holding Enter) for the same in-flight query.
+      if (
+        activeControllerRef.current !== null &&
+        inFlightQueryRef.current === trimmedQuery
+      ) {
         return;
       }
 
-      if (isWordsResponse(responseBody)) {
-        setWordsResponse(responseBody);
-      } else {
+      abortActiveRequest();
+
+      if (trimmedQuery.length === 0) {
+        syncUrlQuery(null);
+        setIsLoading(false);
         setWordsResponse(null);
-        setErrorMessage("Unexpected response");
+        setErrorMessage("Enter a word or phrase");
+        return;
       }
-    } catch {
+
+      if (trimmedQuery.length > MAX_QUERY_LENGTH) {
+        setIsLoading(false);
+        setWordsResponse(null);
+        setErrorMessage(`Max ${MAX_QUERY_LENGTH} characters`);
+        return;
+      }
+
+      const controller = new AbortController();
+      activeControllerRef.current = controller;
+      inFlightQueryRef.current = trimmedQuery;
+
+      syncUrlQuery(trimmedQuery);
+      setIsLoading(true);
+      setErrorMessage(null);
       setWordsResponse(null);
-      setErrorMessage("Network error");
-    } finally {
-      setIsLoading(false);
+
+      const result = await fetchWords(trimmedQuery, controller.signal);
+
+      if (
+        result.kind === "aborted" ||
+        activeControllerRef.current !== controller
+      ) {
+        return;
+      }
+
+      activeControllerRef.current = null;
+      inFlightQueryRef.current = null;
+
+      switch (result.kind) {
+        case "ok":
+          setIsLoading(false);
+          setWordsResponse(result.response);
+          return;
+        case "error":
+          setIsLoading(false);
+          setErrorMessage(result.message);
+          return;
+        case "session_expired":
+          if (allowSessionReload) {
+            window.location.reload();
+            return;
+          }
+          setIsLoading(false);
+          setErrorMessage("Access denied—reload page");
+          return;
+      }
+    },
+    [abortActiveRequest],
+  );
+
+  useEffect(() => {
+    inputRef.current?.focus();
+
+    const initialQuery = readInitialUrlQuery();
+    if (initialQuery) {
+      void runSearch(initialQuery, { allowSessionReload: false });
     }
+
+    return () => {
+      abortActiveRequest();
+    };
+  }, [abortActiveRequest, runSearch]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (
+        event.key !== "Escape" ||
+        event.isComposing ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const hasContentToClear =
+        hasResettableStateRef.current ||
+        new URLSearchParams(window.location.search).has("q");
+      const isInputFocused = document.activeElement === inputRef.current;
+
+      if (!hasContentToClear && isInputFocused) {
+        return;
+      }
+
+      event.preventDefault();
+      abortActiveRequest();
+      syncUrlQuery(null);
+      setQuery("");
+      setWordsResponse(null);
+      setErrorMessage(null);
+      setIsLoading(false);
+      inputRef.current?.focus();
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [abortActiveRequest]);
+
+  function handleSubmit() {
+    void runSearch(query);
   }
 
   return (
     <main className="app">
       <h1 className="title">swordfinder</h1>
-      <form className="search-form" onSubmit={handleSubmit}>
-        <input
-          aria-label="Weak word or short phrase"
-          className="search-input"
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="weak word or phrase"
-        />
-        <button
-          className="submit-button"
-          type="submit"
-          aria-busy={isLoading}
-          disabled={isLoading}
-        >
-          {isLoading ? "..." : "Go"}
-        </button>
-      </form>
-      {errorMessage && (
-        <p className="status error" role="alert">
-          {errorMessage}
-        </p>
-      )}
-      {wordsResponse !== null && (
-        <pre className="raw-json">{JSON.stringify(wordsResponse, null, 2)}</pre>
-      )}
+      <SearchForm
+        query={query}
+        inputRef={inputRef}
+        onQueryChange={setQuery}
+        onSubmit={handleSubmit}
+      />
+      <WordResults
+        response={wordsResponse}
+        isLoading={isLoading}
+        errorMessage={errorMessage}
+      />
     </main>
   );
 }
