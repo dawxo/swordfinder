@@ -1,3 +1,5 @@
+export const MAX_QUERY_LENGTH = 80;
+
 export interface WordsRequest {
   query: string;
 }

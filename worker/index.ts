@@ -1,8 +1,10 @@
-import type { ApiErrorResponse, WordsResponse } from "../shared/contract";
+import {
+  type ApiErrorResponse,
+  MAX_QUERY_LENGTH,
+  type WordsResponse,
+} from "../shared/contract";
 import { filterWordsResponse } from "./filter";
 import { fetchGeminiWords } from "./gemini";
-
-const MAX_QUERY_LENGTH = 80;
 
 type ParsedQueryResult =
   { ok: true; trimmedQuery: string } | { ok: false; error: string };
