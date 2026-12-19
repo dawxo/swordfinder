@@ -1,0 +1,29 @@
+# swordfinder
+
+**s**tronger **word finder**. Writing tool that swaps a weak word or short phrase for a stronger word.
+
+## How to run locally
+
+Requires Node 24+ and a Gemini API key from [Google AI Studio](https://aistudio.google.com/).
+
+1. Clone the repo and install dependencies:
+
+   ```bash
+   git clone https://github.com/dawxo/swordfinder.git
+   cd swordfinder
+   npm install
+   ```
+
+2. Create a `.dev.vars` file in the repo root:
+
+   ```env
+   GEMINI_API_KEY=your_api_key_here
+   ```
+
+3. Start the dev server:
+
+   ```bash
+   npm run dev
+   ```
+
+Open the local url printed in your terminal (usually `http://localhost:5173`).
