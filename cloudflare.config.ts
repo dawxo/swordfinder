@@ -5,6 +5,7 @@ export default defineConfig({
     name: "swordfinder",
     entrypoint: "./worker/index.ts",
     compatibilityDate: "2026-12-15",
+    previewUrls: false,
     observability: {
       enabled: true,
     },
