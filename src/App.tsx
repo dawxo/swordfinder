@@ -5,27 +5,8 @@ import { fetchWords } from "./api";
 import SearchForm from "./components/SearchForm";
 import WordResults, { type WordResultsHandle } from "./components/WordResults";
 
-function readInitialUrlQuery(): string {
-  const rawParam = new URLSearchParams(window.location.search).get("q");
-  return rawParam ? rawParam.trim() : "";
-}
-
-function syncUrlQuery(trimmedQuery: string | null): void {
-  const currentUrl = new URL(window.location.href);
-  if (trimmedQuery) {
-    currentUrl.searchParams.set("q", trimmedQuery);
-  } else {
-    currentUrl.searchParams.delete("q");
-  }
-  const nextRelativeUrl = `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`;
-  const currentRelativeUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  if (nextRelativeUrl !== currentRelativeUrl) {
-    window.history.replaceState(null, "", nextRelativeUrl);
-  }
-}
-
 export default function App() {
-  const [query, setQuery] = useState(readInitialUrlQuery);
+  const [query, setQuery] = useState("");
   const [wordsResponse, setWordsResponse] = useState<WordsResponse | null>(
     null,
   );
@@ -63,91 +44,75 @@ export default function App() {
     return wordResultsRef.current?.focusActivePill() ?? false;
   }, []);
 
-  const runSearch = useCallback(
-    async (rawQuery: string, options?: { allowSessionReload?: boolean }) => {
-      const trimmedQuery = rawQuery.trim();
-      const allowSessionReload = options?.allowSessionReload ?? true;
+  async function runSearch(rawQuery: string) {
+    const trimmedQuery = rawQuery.trim();
 
-      // Ignore repeated submits (e.g. holding Enter) for the same in-flight query.
-      if (
-        activeControllerRef.current !== null &&
-        inFlightQueryRef.current === trimmedQuery
-      ) {
-        return;
-      }
+    // Ignore repeated submits (e.g. holding Enter) for the same in-flight query.
+    if (
+      activeControllerRef.current !== null &&
+      inFlightQueryRef.current === trimmedQuery
+    ) {
+      return;
+    }
 
-      abortActiveRequest();
+    abortActiveRequest();
 
-      if (trimmedQuery.length === 0) {
-        syncUrlQuery(null);
-        setIsLoading(false);
-        setWordsResponse(null);
-        setErrorMessage("Enter a word or phrase");
-        return;
-      }
-
-      if (trimmedQuery.length > MAX_QUERY_LENGTH) {
-        setIsLoading(false);
-        setWordsResponse(null);
-        setErrorMessage(`Max ${MAX_QUERY_LENGTH} characters`);
-        return;
-      }
-
-      const controller = new AbortController();
-      activeControllerRef.current = controller;
-      inFlightQueryRef.current = trimmedQuery;
-
-      syncUrlQuery(trimmedQuery);
-      setIsLoading(true);
-      setErrorMessage(null);
+    if (trimmedQuery.length === 0) {
+      setIsLoading(false);
       setWordsResponse(null);
+      setErrorMessage("Enter a word or phrase");
+      return;
+    }
 
-      const result = await fetchWords(trimmedQuery, controller.signal);
+    if (trimmedQuery.length > MAX_QUERY_LENGTH) {
+      setIsLoading(false);
+      setWordsResponse(null);
+      setErrorMessage(`Max ${MAX_QUERY_LENGTH} characters`);
+      return;
+    }
 
-      if (
-        result.kind === "aborted" ||
-        activeControllerRef.current !== controller
-      ) {
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+    inFlightQueryRef.current = trimmedQuery;
+
+    setIsLoading(true);
+    setErrorMessage(null);
+    setWordsResponse(null);
+
+    const result = await fetchWords(trimmedQuery, controller.signal);
+
+    if (
+      result.kind === "aborted" ||
+      activeControllerRef.current !== controller
+    ) {
+      return;
+    }
+
+    activeControllerRef.current = null;
+    inFlightQueryRef.current = null;
+
+    switch (result.kind) {
+      case "ok":
+        setIsLoading(false);
+        setWordsResponse(result.response);
         return;
-      }
-
-      activeControllerRef.current = null;
-      inFlightQueryRef.current = null;
-
-      switch (result.kind) {
-        case "ok":
-          setIsLoading(false);
-          setWordsResponse(result.response);
-          return;
-        case "error":
-          setIsLoading(false);
-          setErrorMessage(result.message);
-          return;
-        case "session_expired":
-          if (allowSessionReload) {
-            window.location.reload();
-            return;
-          }
-          setIsLoading(false);
-          setErrorMessage("Access denied—reload page");
-          return;
-      }
-    },
-    [abortActiveRequest],
-  );
+      case "error":
+        setIsLoading(false);
+        setErrorMessage(result.message);
+        return;
+      case "session_expired":
+        window.location.reload();
+        return;
+    }
+  }
 
   useEffect(() => {
     inputRef.current?.focus();
 
-    const initialQuery = readInitialUrlQuery();
-    if (initialQuery) {
-      void runSearch(initialQuery, { allowSessionReload: false });
-    }
-
     return () => {
       abortActiveRequest();
     };
-  }, [abortActiveRequest, runSearch]);
+  }, [abortActiveRequest]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -167,18 +132,14 @@ export default function App() {
         return;
       }
 
-      const hasContentToClear =
-        hasResettableStateRef.current ||
-        new URLSearchParams(window.location.search).has("q");
       const isInputFocused = document.activeElement === inputRef.current;
 
-      if (!hasContentToClear && isInputFocused) {
+      if (!hasResettableStateRef.current && isInputFocused) {
         return;
       }
 
       event.preventDefault();
       abortActiveRequest();
-      syncUrlQuery(null);
       setQuery("");
       setWordsResponse(null);
       setErrorMessage(null);
