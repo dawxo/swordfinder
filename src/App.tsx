@@ -3,7 +3,7 @@ import { MAX_QUERY_LENGTH, type WordsResponse } from "../shared/contract";
 import "./App.css";
 import { fetchWords } from "./api";
 import SearchForm from "./components/SearchForm";
-import WordResults from "./components/WordResults";
+import WordResults, { type WordResultsHandle } from "./components/WordResults";
 
 function readInitialUrlQuery(): string {
   const rawParam = new URLSearchParams(window.location.search).get("q");
@@ -33,6 +33,7 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const wordResultsRef = useRef<WordResultsHandle | null>(null);
   const activeControllerRef = useRef<AbortController | null>(null);
   const inFlightQueryRef = useRef<string | null>(null);
   const hasResettableState =
@@ -52,6 +53,14 @@ export default function App() {
       activeControllerRef.current = null;
     }
     inFlightQueryRef.current = null;
+  }, []);
+
+  const focusInput = useCallback(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const focusResults = useCallback(() => {
+    return wordResultsRef.current?.focusActivePill() ?? false;
   }, []);
 
   const runSearch = useCallback(
@@ -142,13 +151,19 @@ export default function App() {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (
-        event.key !== "Escape" ||
-        event.isComposing ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey
-      ) {
+      if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+
+      if (event.key === "/") {
+        if (inputRef.current && document.activeElement !== inputRef.current) {
+          event.preventDefault();
+          inputRef.current.focus();
+        }
+        return;
+      }
+
+      if (event.key !== "Escape") {
         return;
       }
 
@@ -189,11 +204,14 @@ export default function App() {
         inputRef={inputRef}
         onQueryChange={setQuery}
         onSubmit={handleSubmit}
+        onFocusResults={focusResults}
       />
       <WordResults
+        ref={wordResultsRef}
         response={wordsResponse}
         isLoading={isLoading}
         errorMessage={errorMessage}
+        onFocusInput={focusInput}
       />
     </main>
   );

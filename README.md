@@ -27,3 +27,10 @@ Requires Node 24+ and a Gemini API key from [Google AI Studio](https://aistudio.
    ```
 
 Open the local url printed in your terminal (usually `http://localhost:5173`).
+
+## Shortcuts
+
+- `↓` / `↑` / `←` / `→` — navigation of words
+- `Enter` — search or copy word
+- `/` — focus search
+- `Esc` — clear search

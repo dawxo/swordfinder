@@ -1,6 +1,7 @@
-import { useId } from "react";
+import { type Ref, useId, useImperativeHandle } from "react";
 import type { WordsResponse } from "../../shared/contract";
 import { getToastDuration, useCopyFeedback } from "../useCopyFeedback";
+import { usePillNavigation } from "../usePillNavigation";
 
 const SKELETON_GROUPS = [
   {
@@ -32,14 +33,22 @@ const SKELETON_GROUPS = [
   },
 ] as const;
 
+export interface WordResultsHandle {
+  focusActivePill: () => boolean;
+}
+
 export interface WordResultsProps {
+  ref?: Ref<WordResultsHandle>;
   response: WordsResponse | null;
   isLoading: boolean;
   errorMessage: string | null;
+  onFocusInput: () => void;
 }
 
 interface WordCategoryListProps {
+  ref?: Ref<WordResultsHandle>;
   response: WordsResponse;
+  onFocusInput: () => void;
 }
 
 function getStatusAnnouncement(
@@ -66,9 +75,34 @@ function getStatusAnnouncement(
   return `${totalWords} ${noun} found`;
 }
 
-function WordCategoryList({ response }: WordCategoryListProps) {
+function WordCategoryList({
+  ref,
+  response,
+  onFocusInput,
+}: WordCategoryListProps) {
   const copyHintId = useId();
   const { copyFeedback, copyAnnouncement, copyWord } = useCopyFeedback();
+
+  let totalPillCount = 0;
+  const indexedCategories = response.categories.map((category) => ({
+    key: `${category.tone}:${category.words.join(",")}`,
+    tone: category.tone,
+    pills: category.words.map((word) => {
+      const pillIndex = totalPillCount;
+      totalPillCount += 1;
+      return { word, pillIndex };
+    }),
+  }));
+
+  const {
+    activePillIndex,
+    focusActivePill,
+    getPillRef,
+    handlePillFocus,
+    handlePillKeyDown,
+  } = usePillNavigation({ pillCount: totalPillCount, onFocusInput });
+
+  useImperativeHandle(ref, () => ({ focusActivePill }), [focusActivePill]);
 
   return (
     <div className="results">
@@ -79,28 +113,29 @@ function WordCategoryList({ response }: WordCategoryListProps) {
         Copy
       </span>
       {response.note && <p className="status note">{response.note}</p>}
-      {response.categories.map((category) => (
-        <section
-          className="tone-group"
-          key={`${category.tone}:${category.words.join(",")}`}
-        >
+      {indexedCategories.map((category) => (
+        <section className="tone-group" key={category.key}>
           <h2 className="tone-label">{category.tone}</h2>
           <ul className="word-list">
-            {category.words.map((word) => {
+            {category.pills.map(({ word, pillIndex }) => {
               const activeToast =
                 copyFeedback?.word === word ? copyFeedback : null;
               return (
                 <li key={word} className="word-item">
                   <button
+                    ref={getPillRef(pillIndex)}
                     type="button"
                     className="word-pill"
+                    tabIndex={pillIndex === activePillIndex ? 0 : -1}
                     aria-describedby={copyHintId}
                     data-copied={
                       activeToast?.status === "copied" ? "true" : undefined
                     }
+                    onFocus={() => handlePillFocus(pillIndex)}
                     onClick={(event) => {
                       void copyWord(word, event.currentTarget);
                     }}
+                    onKeyDown={(event) => handlePillKeyDown(event, pillIndex)}
                   >
                     {word}
                   </button>
@@ -131,9 +166,11 @@ function WordCategoryList({ response }: WordCategoryListProps) {
 }
 
 export default function WordResults({
+  ref,
   response,
   isLoading,
   errorMessage,
+  onFocusInput,
 }: WordResultsProps) {
   const statusAnnouncement = getStatusAnnouncement(isLoading, response);
 
@@ -182,7 +219,13 @@ export default function WordResults({
       );
     }
 
-    return <WordCategoryList response={response} />;
+    return (
+      <WordCategoryList
+        ref={ref}
+        response={response}
+        onFocusInput={onFocusInput}
+      />
+    );
   }
 
   return (

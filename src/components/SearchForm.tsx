@@ -1,5 +1,6 @@
 import {
   type FocusEvent,
+  type KeyboardEvent,
   type MouseEvent,
   type RefObject,
   type SubmitEvent,
@@ -11,6 +12,7 @@ export interface SearchFormProps {
   inputRef: RefObject<HTMLInputElement | null>;
   onQueryChange: (nextQuery: string) => void;
   onSubmit: () => void;
+  onFocusResults: () => boolean;
 }
 
 export default function SearchForm({
@@ -18,6 +20,7 @@ export default function SearchForm({
   inputRef,
   onQueryChange,
   onSubmit,
+  onFocusResults,
 }: SearchFormProps) {
   const preserveSelectionOnMouseUpRef = useRef(false);
 
@@ -48,6 +51,21 @@ export default function SearchForm({
     event.currentTarget.select();
   }
 
+  function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (
+      event.key === "ArrowDown" &&
+      !event.nativeEvent.isComposing &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      if (onFocusResults()) {
+        event.preventDefault();
+      }
+    }
+  }
+
   function handleInputBlur() {
     preserveSelectionOnMouseUpRef.current = false;
   }
@@ -73,6 +91,7 @@ export default function SearchForm({
         onChange={(event) => onQueryChange(event.target.value)}
         onMouseDown={handleInputMouseDown}
         onFocus={handleInputFocus}
+        onKeyDown={handleInputKeyDown}
         onBlur={handleInputBlur}
         onMouseUp={handleInputMouseUp}
         placeholder="word or short phrase"
