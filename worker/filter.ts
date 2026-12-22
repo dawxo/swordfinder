@@ -1,6 +1,7 @@
 import type { WordCategory, WordsResponse } from "../shared/contract";
 
 const MAX_CATEGORIES = 4;
+const MAX_WORDS_PER_CATEGORY = 5;
 const FALLBACK_TONE_LABEL = "Other";
 const EMPTY_RESULTS_NOTE = "No single-word replacements found.";
 
@@ -52,6 +53,10 @@ export function filterWordsResponse(
     for (const rawWord of rawCategory.words) {
       if (typeof rawWord !== "string") {
         return null;
+      }
+
+      if (filteredWords.length >= MAX_WORDS_PER_CATEGORY) {
+        continue;
       }
 
       const trimmedWord = rawWord.trim();

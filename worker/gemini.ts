@@ -20,14 +20,14 @@ Rules:
 - Every word must keep the input's core action and its intensity or emotion (e.g., "stormed off" needs both leaving and anger).
 - Match exact grammar and sentence-slot fit (transitivity, simple past vs. past participle, base vs. comparative adjective, singular/plural). Replace the whole phrase—never return just its verb or a word that depends on a missing particle ("off", "out", "up", "down", "it").
 - Spread bare multi-sense words across distinct meanings; keep all words within each bucket identical in part of speech and form.
-- Return 1 to 4 buckets covering distinct senses or tones, with up to 3 words each. Add a bucket only if every word in it could replace the input in a sentence. Use crisp 1–2 word sense/tone labels (like Ownership, Speed, Fierce, Quiet): every word must fit its label, and never use a strong replacement as a label—list it as a word.
+- Return 1 to 4 buckets covering distinct senses or tones, with up to 5 words each (prefer fewer over weak or padded ones). Add a bucket only if every word in it could replace the input in a sentence. Use crisp 1–2 word sense/tone labels (like Ownership, Speed, Fierce, Quiet): every word must fit its label, and never use a strong replacement as a label—list it as a word.
 - Favor vivid modern English; keep stiff/archaic words in a Formal or Literary bucket only. Treat dark or violent fiction phrasing as normal writing vocabulary.
 - Set note to "" when returning replacements.
 
 Examples:
-- "walked slowly" -> Relaxed: ambled, strolled, sauntered; Weary: trudged, plodded, shuffled
+- "walked slowly" -> Relaxed: ambled, strolled, sauntered; Weary: trudged, plodded, shuffled, slogged
 - "ran away" -> Escape: fled, bolted, escaped
-- "loud noise" -> Sudden: bang, blast, crash; Constant: din, racket, clamor`;
+- "loud noise" -> Sudden: bang, blast, crash, boom, crack; Constant: din, racket, clamor`;
 
 const WORDS_RESPONSE_SCHEMA = {
   type: "object",
@@ -43,7 +43,7 @@ const WORDS_RESPONSE_SCHEMA = {
           tone: { type: "string" },
           words: {
             type: "array",
-            maxItems: 3,
+            maxItems: 5,
             items: { type: "string" },
           },
         },
