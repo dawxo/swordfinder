@@ -10,13 +10,33 @@
     />
     <meta
       name="theme-color"
-      content="#0f0f0f"
+      content="#000000"
       media="(prefers-color-scheme: dark)"
     />
-    <link rel="manifest" href="/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@100..900&display=swap"
+    />
+    <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png" />
-    <title>swordfinder</title>
+    <title>Swordfinder</title>
+    <script>
+      try {
+        const savedTheme = localStorage.getItem("swordfinder-theme");
+        if (savedTheme === "light" || savedTheme === "dark") {
+          document.documentElement.dataset.theme = savedTheme;
+          const themeColor = savedTheme === "dark" ? "#000000" : "#ffffff";
+          for (const metaTag of document.querySelectorAll(
+            'meta[name="theme-color"]',
+          )) {
+            metaTag.setAttribute("content", themeColor);
+          }
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,13 +1,13 @@
 import {
   type ApiErrorResponse,
-  MAX_QUERY_LENGTH,
+  MAX_TEXT_LENGTH,
   type WordsResponse,
 } from "../shared/contract";
 import { filterWordsResponse } from "./filter";
 import { fetchGeminiWords } from "./gemini";
 
-type ParsedQueryResult =
-  { ok: true; trimmedQuery: string } | { ok: false; error: string };
+type ParsedInputResult =
+  { ok: true; trimmedText: string } | { ok: false; error: string };
 
 function jsonResponse(
   body: WordsResponse | ApiErrorResponse,
@@ -28,7 +28,7 @@ function readEnvString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-async function parseWordsQuery(request: Request): Promise<ParsedQueryResult> {
+async function parseWordsInput(request: Request): Promise<ParsedInputResult> {
   let requestBody: unknown;
   try {
     requestBody = await request.json();
@@ -39,22 +39,22 @@ async function parseWordsQuery(request: Request): Promise<ParsedQueryResult> {
   if (
     typeof requestBody !== "object" ||
     requestBody === null ||
-    !("query" in requestBody) ||
-    typeof requestBody.query !== "string"
+    !("text" in requestBody) ||
+    typeof requestBody.text !== "string"
   ) {
-    return { ok: false, error: "invalid_query" };
+    return { ok: false, error: "invalid_text" };
   }
 
-  const trimmedQuery = requestBody.query.trim();
-  if (trimmedQuery.length === 0) {
-    return { ok: false, error: "empty_query" };
+  const trimmedText = requestBody.text.trim();
+  if (trimmedText.length === 0) {
+    return { ok: false, error: "empty_text" };
   }
 
-  if (trimmedQuery.length > MAX_QUERY_LENGTH) {
-    return { ok: false, error: "query_too_long" };
+  if (trimmedText.length > MAX_TEXT_LENGTH) {
+    return { ok: false, error: "text_too_long" };
   }
 
-  return { ok: true, trimmedQuery };
+  return { ok: true, trimmedText };
 }
 
 async function handleWordsRequest(
@@ -81,9 +81,9 @@ async function handleWordsRequest(
     return jsonResponse({ error: "rate_limited" }, 429);
   }
 
-  const parsedQuery = await parseWordsQuery(request);
-  if (!parsedQuery.ok) {
-    return jsonResponse({ error: parsedQuery.error }, 400);
+  const parsedInput = await parseWordsInput(request);
+  if (!parsedInput.ok) {
+    return jsonResponse({ error: parsedInput.error }, 400);
   }
 
   const apiKey = readEnvString(env.GEMINI_API_KEY);
@@ -98,7 +98,7 @@ async function handleWordsRequest(
     apiKey,
     model,
     thinkingLevel,
-    query: parsedQuery.trimmedQuery,
+    text: parsedInput.trimmedText,
   });
 
   switch (geminiResult.kind) {
@@ -107,13 +107,13 @@ async function handleWordsRequest(
     case "rate_limited":
       return jsonResponse({ error: "upstream_rate_limited" }, 429);
     case "safety_blocked":
-      return jsonResponse({ note: geminiResult.note, categories: [] }, 200);
+      return jsonResponse({ error: "safety_blocked" }, 422);
     case "upstream_error":
       return jsonResponse({ error: "upstream_error" }, 502);
     case "ok": {
       const filteredResponse = filterWordsResponse(
         geminiResult.payload,
-        parsedQuery.trimmedQuery,
+        parsedInput.trimmedText,
       );
       if (filteredResponse === null) {
         console.error("Gemini payload failed post-parse schema validation");

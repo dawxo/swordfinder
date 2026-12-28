@@ -1,37 +1,60 @@
 import type {
-  WordCategory,
+  ReplacementWord,
+  WeakPhraseMatch,
+  WordStrength,
   WordsRequest,
   WordsResponse,
 } from "../shared/contract";
 
-export type FetchWordsResult =
-  | { kind: "ok"; response: WordsResponse }
-  | { kind: "error"; message: string }
+export type LookupResult =
+  | { kind: "ok"; matches: WordsResponse }
+  | { kind: "rate_limited" }
+  | { kind: "safety_blocked" }
   | { kind: "session_expired" }
-  | { kind: "aborted" };
+  | { kind: "aborted" }
+  | { kind: "error" };
 
-function isWordCategory(candidate: unknown): candidate is WordCategory {
+// Session-only in-memory cache (never persisted to localStorage).
+const lookupCache = new Map<string, WordsResponse>();
+
+function isWordStrength(candidate: unknown): candidate is WordStrength {
+  return (
+    typeof candidate === "number" &&
+    Number.isInteger(candidate) &&
+    candidate >= 1 &&
+    candidate <= 5
+  );
+}
+
+function isReplacementWord(candidate: unknown): candidate is ReplacementWord {
   return (
     typeof candidate === "object" &&
     candidate !== null &&
-    "tone" in candidate &&
-    typeof candidate.tone === "string" &&
+    "word" in candidate &&
+    typeof candidate.word === "string" &&
+    "strength" in candidate &&
+    isWordStrength(candidate.strength) &&
+    "meaning" in candidate &&
+    typeof candidate.meaning === "string" &&
+    "swap" in candidate &&
+    typeof candidate.swap === "string"
+  );
+}
+
+function isWeakPhraseMatch(candidate: unknown): candidate is WeakPhraseMatch {
+  return (
+    typeof candidate === "object" &&
+    candidate !== null &&
+    "weak" in candidate &&
+    typeof candidate.weak === "string" &&
     "words" in candidate &&
     Array.isArray(candidate.words) &&
-    candidate.words.every((word) => typeof word === "string")
+    candidate.words.every(isReplacementWord)
   );
 }
 
 function isWordsResponse(candidate: unknown): candidate is WordsResponse {
-  return (
-    typeof candidate === "object" &&
-    candidate !== null &&
-    "note" in candidate &&
-    typeof candidate.note === "string" &&
-    "categories" in candidate &&
-    Array.isArray(candidate.categories) &&
-    candidate.categories.every(isWordCategory)
-  );
+  return Array.isArray(candidate) && candidate.every(isWeakPhraseMatch);
 }
 
 function isAbortError(error: unknown): boolean {
@@ -43,28 +66,25 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
-function mapStatusToErrorMessage(status: number): string {
-  switch (status) {
-    case 400:
-      return "Invalid word or phrase";
-    case 429:
-      return "Too many requests—try again";
-    case 500:
-      return "Service unavailable";
-    case 502:
-      return "Lookup failed—try again";
-    case 504:
-      return "Request timed out";
-    default:
-      return "Request failed—try again";
-  }
+export function getCachedLookup(
+  trimmedText: string,
+): WordsResponse | undefined {
+  return lookupCache.get(trimmedText);
 }
 
-export async function fetchWords(
-  trimmedQuery: string,
+export async function lookupWords(
+  trimmedText: string,
   signal: AbortSignal,
-): Promise<FetchWordsResult> {
-  const requestBody: WordsRequest = { query: trimmedQuery };
+  options?: { bypassCache?: boolean },
+): Promise<LookupResult> {
+  if (!options?.bypassCache) {
+    const cachedMatches = lookupCache.get(trimmedText);
+    if (cachedMatches !== undefined) {
+      return { kind: "ok", matches: cachedMatches };
+    }
+  }
+
+  const requestBody: WordsRequest = { text: trimmedText };
 
   let response: Response;
   try {
@@ -79,7 +99,7 @@ export async function fetchWords(
     if (signal.aborted || isAbortError(error)) {
       return { kind: "aborted" };
     }
-    return { kind: "error", message: "Network error" };
+    return { kind: "error" };
   }
 
   if (
@@ -90,8 +110,16 @@ export async function fetchWords(
     return { kind: "session_expired" };
   }
 
+  if (response.status === 429) {
+    return { kind: "rate_limited" };
+  }
+
+  if (response.status === 422) {
+    return { kind: "safety_blocked" };
+  }
+
   if (!response.ok) {
-    return { kind: "error", message: mapStatusToErrorMessage(response.status) };
+    return { kind: "error" };
   }
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -106,7 +134,7 @@ export async function fetchWords(
     if (signal.aborted || isAbortError(error)) {
       return { kind: "aborted" };
     }
-    return { kind: "error", message: "Request failed—try again" };
+    return { kind: "error" };
   }
 
   if (signal.aborted) {
@@ -114,8 +142,9 @@ export async function fetchWords(
   }
 
   if (!isWordsResponse(responseBody)) {
-    return { kind: "error", message: "Request failed—try again" };
+    return { kind: "error" };
   }
 
-  return { kind: "ok", response: responseBody };
+  lookupCache.set(trimmedText, responseBody);
+  return { kind: "ok", matches: responseBody };
 }
