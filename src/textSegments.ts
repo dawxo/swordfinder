@@ -85,14 +85,14 @@ export function getDefaultPickIndex(match: WeakPhraseMatch): number {
 
 export function buildFixedSentence(
   segments: TextSegment[],
-  picks: number[],
+  pickedWordIndices: number[],
 ): string {
   return segments
     .map((segment) => {
       if (segment.kind === "text") {
         return segment.value;
       }
-      const chosenIndex = picks[segment.matchIndex] ?? 0;
+      const chosenIndex = pickedWordIndices[segment.matchIndex] ?? 0;
       return segment.match.words[chosenIndex]?.swap ?? segment.match.weak;
     })
     .join("")

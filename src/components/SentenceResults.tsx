@@ -10,7 +10,7 @@ import type { TextSegment } from "../textSegments";
 interface SentenceResultsProps {
   segments: TextSegment[];
   matches: WeakPhraseMatch[];
-  picks: number[];
+  pickedWordIndices: number[];
   activeMatchIndex: number;
   previewWordIndex: number | null;
   isTouchDevice: boolean;
@@ -25,7 +25,7 @@ interface SentenceResultsProps {
 export default function SentenceResults({
   segments,
   matches,
-  picks,
+  pickedWordIndices,
   activeMatchIndex,
   previewWordIndex,
   isTouchDevice,
@@ -41,7 +41,8 @@ export default function SentenceResults({
     return null;
   }
 
-  const displayedOptionIndex = previewWordIndex ?? picks[activeMatchIndex] ?? 0;
+  const displayedOptionIndex =
+    previewWordIndex ?? pickedWordIndices[activeMatchIndex] ?? 0;
   const activeMeaning = activeMatch.words[displayedOptionIndex]?.meaning ?? "";
 
   function handleOptionFocus(
@@ -67,7 +68,7 @@ export default function SentenceResults({
           const chosenWordIndex =
             isCurrentSlot && previewWordIndex !== null
               ? previewWordIndex
-              : (picks[segment.matchIndex] ?? 0);
+              : (pickedWordIndices[segment.matchIndex] ?? 0);
           const swapText =
             segment.match.words[chosenWordIndex]?.swap ?? segment.match.weak;
 
@@ -103,7 +104,7 @@ export default function SentenceResults({
             key={replacement.word}
             type="button"
             data-o={optionIndex}
-            aria-pressed={optionIndex === picks[activeMatchIndex]}
+            aria-pressed={optionIndex === pickedWordIndices[activeMatchIndex]}
             onClick={() => onSelectOption(optionIndex)}
             onMouseEnter={() => {
               if (!isTouchDevice && !isKeyboardNav) {

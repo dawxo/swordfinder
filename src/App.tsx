@@ -73,10 +73,12 @@ export default function App() {
   const nextTheme = theme === "dark" ? "light" : "dark";
   const [inputText, setInputText] = useState("");
   const [segments, setSegments] = useState<TextSegment[]>([]);
-  const [picks, setPicks] = useState<number[]>([]);
+  const [pickedWordIndices, setPickedWordIndices] = useState<number[]>([]);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [previewWordIndex, setPreviewWordIndex] = useState<number | null>(null);
-  const [openWordIndex, setOpenWordIndex] = useState<number | null>(null);
+  const [expandedWordIndex, setExpandedWordIndex] = useState<number | null>(
+    null,
+  );
   const [hintText, setHintText] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -97,7 +99,7 @@ export default function App() {
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const resultsRef = useRef<HTMLElement | null>(null);
-  const activeJobRef = useRef<AbortController | null>(null);
+  const activeLookupRef = useRef<AbortController | null>(null);
   const inFlightTextRef = useRef<string | null>(null);
   const lastTrimmedTextRef = useRef("");
   const copyTimerRef = useRef<number | null>(null);
@@ -146,10 +148,10 @@ export default function App() {
     setCopyFeedback(null);
   }, []);
 
-  const abortActiveJob = useCallback(() => {
-    if (activeJobRef.current !== null) {
-      activeJobRef.current.abort();
-      activeJobRef.current = null;
+  const abortActiveLookup = useCallback(() => {
+    if (activeLookupRef.current !== null) {
+      activeLookupRef.current.abort();
+      activeLookupRef.current = null;
     }
     inFlightTextRef.current = null;
   }, []);
@@ -186,19 +188,19 @@ export default function App() {
 
   useEffect(() => {
     return () => {
-      abortActiveJob();
+      abortActiveLookup();
       clearCopyFeedback();
       document.documentElement.style.removeProperty("--big");
     };
-  }, [abortActiveJob, clearCopyFeedback]);
+  }, [abortActiveLookup, clearCopyFeedback]);
 
   const applySegments = useCallback((nextSegments: TextSegment[]) => {
     const nextMatches = getMatchedPhrases(nextSegments);
     setSegments(nextSegments);
-    setPicks(nextMatches.map(getDefaultPickIndex));
+    setPickedWordIndices(nextMatches.map(getDefaultPickIndex));
     setActiveMatchIndex(0);
     setPreviewWordIndex(null);
-    setOpenWordIndex(null);
+    setExpandedWordIndex(null);
   }, []);
 
   const copyToClipboard = useCallback(
@@ -243,7 +245,7 @@ export default function App() {
       }
       lastTrimmedTextRef.current = trimmedText;
 
-      abortActiveJob();
+      abortActiveLookup();
       setIsLoading(false);
       clearCopyFeedback();
 
@@ -280,7 +282,7 @@ export default function App() {
         setHintText(`Press ${keyPrompt} to look this up.`);
       }
     },
-    [abortActiveJob, applySegments, clearCopyFeedback, isTouchDevice],
+    [abortActiveLookup, applySegments, clearCopyFeedback, isTouchDevice],
   );
 
   const handleReset = useCallback(() => {
@@ -333,15 +335,15 @@ export default function App() {
 
     // Ignore duplicate submits while the exact same lookup is already in flight.
     if (
-      activeJobRef.current !== null &&
+      activeLookupRef.current !== null &&
       inFlightTextRef.current === trimmedText
     ) {
       return;
     }
 
-    abortActiveJob();
+    abortActiveLookup();
     const controller = new AbortController();
-    activeJobRef.current = controller;
+    activeLookupRef.current = controller;
     inFlightTextRef.current = trimmedText;
 
     setIsLoading(true);
@@ -356,13 +358,13 @@ export default function App() {
       bypassCache: true,
     });
     if (
-      activeJobRef.current !== controller ||
+      activeLookupRef.current !== controller ||
       lookupResult.kind === "aborted"
     ) {
       return;
     }
 
-    activeJobRef.current = null;
+    activeLookupRef.current = null;
     inFlightTextRef.current = null;
     setIsLoading(false);
 
@@ -373,7 +375,7 @@ export default function App() {
 
     showStatus(getLookupErrorMessage(lookupResult.kind, isTouchDevice));
   }, [
-    abortActiveJob,
+    abortActiveLookup,
     applyLookupSuccess,
     inputText,
     isTouchDevice,
@@ -616,7 +618,7 @@ export default function App() {
 
   function handlePhraseWordClick(wordIndex: number, wordText: string) {
     if (isTouchDevice) {
-      setOpenWordIndex(wordIndex);
+      setExpandedWordIndex(wordIndex);
     }
     void copyToClipboard(wordText, `row-${wordIndex}`);
   }
@@ -628,16 +630,22 @@ export default function App() {
   }
 
   function handleSentenceOptionClick(optionIndex: number) {
-    const nextPicks = picks.map((pick, index) =>
-      index === activeMatchIndex ? optionIndex : pick,
+    const nextPickedWordIndices = pickedWordIndices.map((pickedIndex, index) =>
+      index === activeMatchIndex ? optionIndex : pickedIndex,
     );
-    setPicks(nextPicks);
+    setPickedWordIndices(nextPickedWordIndices);
     setPreviewWordIndex(null);
-    void copyToClipboard(buildFixedSentence(segments, nextPicks), "copy");
+    void copyToClipboard(
+      buildFixedSentence(segments, nextPickedWordIndices),
+      "copy",
+    );
   }
 
   function handleSentenceCopyClick() {
-    void copyToClipboard(buildFixedSentence(segments, picks), "copy");
+    void copyToClipboard(
+      buildFixedSentence(segments, pickedWordIndices),
+      "copy",
+    );
   }
 
   const wrapperClassName = [
@@ -690,7 +698,7 @@ export default function App() {
         {phraseMatch ? (
           <PhraseResults
             words={phraseMatch.words}
-            openWordIndex={openWordIndex}
+            expandedWordIndex={expandedWordIndex}
             copyFeedback={copyFeedback}
             onCopyWord={handlePhraseWordClick}
           />
@@ -700,7 +708,7 @@ export default function App() {
           <SentenceResults
             segments={segments}
             matches={matches}
-            picks={picks}
+            pickedWordIndices={pickedWordIndices}
             activeMatchIndex={activeMatchIndex}
             previewWordIndex={previewWordIndex}
             isTouchDevice={isTouchDevice}

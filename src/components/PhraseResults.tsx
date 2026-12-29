@@ -7,14 +7,14 @@ import {
 
 interface PhraseResultsProps {
   words: ReplacementWord[];
-  openWordIndex: number | null;
+  expandedWordIndex: number | null;
   copyFeedback: CopyFeedbackState | null;
   onCopyWord: (wordIndex: number, wordText: string) => void;
 }
 
 export default function PhraseResults({
   words,
-  openWordIndex,
+  expandedWordIndex,
   copyFeedback,
   onCopyWord,
 }: PhraseResultsProps) {
@@ -25,7 +25,7 @@ export default function PhraseResults({
         const rowClassName = [
           "row",
           isCopyTargetOk(copyFeedback, targetKey) ? "ok" : "",
-          openWordIndex === wordIndex ? "open" : "",
+          expandedWordIndex === wordIndex ? "open" : "",
         ]
           .filter(Boolean)
           .join(" ");
