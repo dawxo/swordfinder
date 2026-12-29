@@ -1,6 +1,6 @@
 # swordfinder
 
-**s**tronger **word finder**. Writing tool that swaps a weak word or short phrase for a stronger word.
+**s**tronger **word finder**. Writing tool that swaps words or phrases for stronger ones.
 
 ## How to run locally
 
@@ -31,6 +31,7 @@ Open the local url printed in your terminal (usually `http://localhost:5173`).
 ## Shortcuts
 
 - `↓` / `↑` / `←` / `→` — navigation of words
-- `Enter` — search or copy word
+- `Enter` — search word or phrase
+- `Space` — copy or pick word
 - `/` — focus search
 - `Esc` — clear search
