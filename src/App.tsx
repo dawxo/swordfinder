@@ -237,7 +237,7 @@ export default function App() {
       const trimmedText = nextText.trim();
       setInputText(nextText);
 
-      // Ignore whitespace-only edits (e.g. trailing space or Shift+Enter) so lookups and picks stay intact.
+      // Ignore whitespace-only edits (e.g. trailing space) so lookups and picks stay intact.
       if (trimmedText === lastTrimmedTextRef.current) {
         return;
       }
@@ -425,12 +425,7 @@ export default function App() {
         return;
       }
 
-      if (
-        !hasModifier &&
-        !event.shiftKey &&
-        event.key === "Enter" &&
-        focusedIndex >= 0
-      ) {
+      if (!hasModifier && event.key === "Enter" && focusedIndex >= 0) {
         event.preventDefault();
         return;
       }
@@ -504,6 +499,17 @@ export default function App() {
       if (
         !hasModifier &&
         activeElement !== textareaRef.current &&
+        event.key === "/"
+      ) {
+        event.preventDefault();
+        enterKeyboardNav();
+        textareaRef.current?.focus();
+        return;
+      }
+
+      if (
+        !hasModifier &&
+        activeElement !== textareaRef.current &&
         event.key.length === 1 &&
         event.key !== " "
       ) {
@@ -554,7 +560,7 @@ export default function App() {
       return;
     }
 
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter") {
       event.preventDefault();
       enterKeyboardNav();
       if (!event.repeat) {
